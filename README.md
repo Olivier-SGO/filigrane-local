@@ -2,6 +2,8 @@
 
 Ajoute un filigrane et masque des informations sur un PDF, un JPEG ou un PNG. Tout se passe dans le navigateur, même sans Internet : aucun document n'est envoyé.
 
+Utilisable en ligne : <https://olivier-sgo.github.io/filigrane-local/>. La page se charge depuis Internet, mais vos documents ne quittent pas votre appareil.
+
 ## Notice
 
 1. Téléchargez `Filigrane-local.html` sur votre ordinateur.
