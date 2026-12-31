@@ -23,7 +23,7 @@ for (const name of ['chromium', 'firefox', 'webkit']) {
   const load = async f => { await page.setInputFiles('#file', F + f); await page.waitForTimeout(80); await idle(); await page.waitForTimeout(150); };
   const info = () => page.textContent('#info'), msg = async () => (await page.isVisible('#message')) ? page.textContent('#message') : '';
   const draw = async (x1, y1, x2, y2) => { const b = await page.locator('#view').boundingBox(); await page.mouse.move(b.x + b.width * x1, b.y + b.height * y1); await page.mouse.down(); await page.mouse.move(b.x + b.width * (x1 + x2) / 2, b.y + b.height * y2, { steps: 3 }); await page.mouse.move(b.x + b.width * x2, b.y + b.height * y2); await page.mouse.up(); await page.waitForTimeout(60); };
-  const save = async (i, as) => { const [d] = await Promise.all([page.waitForEvent('download'), page.locator('#results a').nth(i).click()]); await d.saveAs(`${out}/${as}`); return d.suggestedFilename(); };
+  const save = async (i, as) => { const [d] = await Promise.all([page.waitForEvent('download'), page.locator('#results a').nth(i).click()]); await d.saveAs(`${out}/${as}`); const l = await page.locator('#results a').nth(i).getAttribute('download'); if (d.suggestedFilename().replace(/_/g, ' ') !== l) return 'écart : ' + d.suggestedFilename(); return l; }; // WebKit x64 sous Linux remplace les espaces par _
   const make = async (btn = '#make') => { await page.click(btn); await page.waitForTimeout(80); await idle(); };
   const set = (id, v) => page.locator(id).evaluate((e, v) => { e.value = v; e.dispatchEvent(new Event('input')); }, v);
 

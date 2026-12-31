@@ -1,6 +1,6 @@
 {
   "name": "filigrane-local",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Filigrane et masquage de documents, hors ligne, en un seul fichier HTML",
   "license": "MIT",

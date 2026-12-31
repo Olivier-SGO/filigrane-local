@@ -7,9 +7,28 @@ a = lambda n: np.asarray(Image.open(os.path.join(d, n)).convert('RGB')).astype(i
 def ok(c, m):
     global bad; bad += not c; print('ok' if c else 'ÉCHEC', m)
 def z(im, x1, y1, x2, y2): h, w = im.shape[:2]; return im[int(h*y1):int(h*y2), int(w*x1):int(w*x2)]
+LONGS = (b'SECRET', b'ZEBULON', b'FICTI', b'exemple.invalid', b'xmpmeta')  # recherchés partout
+def segments(b):
+    """Blocs du fichier, sauf les données d'image compressées (un mot de 3 lettres peut y apparaître par hasard)."""
+    if b[:4] == b'\x89PNG':
+        i = 8
+        while i < len(b):
+            n = int.from_bytes(b[i:i+4], 'big'); k = b[i+4:i+8].decode('latin1')
+            if k != 'IDAT': yield k, b[i+8:i+8+n]
+            i += 12 + n
+        assert i == len(b), 'données après la fin du PNG'
+    else:
+        i = 2
+        while b[i+1] != 0xDA:
+            n = int.from_bytes(b[i+2:i+4], 'big'); yield f'{b[i+1]:02x}', b[i+4:i+2+n]; i += 2 + n
+        assert b.rstrip(b'\0')[-2:] == b'\xff\xd9', 'données après la fin du JPEG'
 def propre(n):
-    b = open(os.path.join(d, n), 'rb').read()
-    return not any(s in b or s.decode().encode('utf-16-be') in b for s in (b'SECRET', b'ZEBULON', b'FICTI', b'exemple.invalid', b'Exif', b'xmpmeta', b'%PDF', b'GPS'))
+    b = open(os.path.join(d, n), 'rb').read(); seg = list(segments(b))
+    pb = [s for s in LONGS if s in b or s.decode().encode('utf-16-be') in b]
+    pb += [k for k, _ in seg if k not in ('IHDR', 'PLTE', 'tRNS', 'sRGB', 'pHYs', 'IEND', 'e0', 'e2', 'c0', 'c4', 'db', 'dd')]
+    pb += [k for k, v in seg if k == 'e2' and not v.startswith(b'ICC_PROFILE')]
+    if pb: print('   ', n, pb)
+    return not pb
 if mode == 'pdf':
     nu, m, s, sr = a('p1-nu.png'), a('p1-masque-seul.png'), a('p1.png'), a('p1-sans-rien.png')
     Z = (.085, .335, .745, .375)

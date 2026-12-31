@@ -450,20 +450,30 @@ function changed() { // tout changement périme les images déjà créées
   redraw();
 }
 const CRC = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
-async function withDpi(blob, type, dpi) { // inscrit seulement la résolution d'impression
+const KEEP = ['IHDR', 'PLTE', 'tRNS', 'sRGB', 'IDAT', 'IEND'];
+async function finish(blob, type, dpi) { // ne garde que l'image, et inscrit la résolution d'impression
   const b = new Uint8Array(await blob.arrayBuffer());
   if (type === 'image/jpeg') {
-    if (b[2] === 0xFF && b[3] === 0xE0 && b[6] === 0x4A && b[7] === 0x46) {
+    if (dpi && b[2] === 0xFF && b[3] === 0xE0 && b[6] === 0x4A && b[7] === 0x46) {
       b[13] = 1; b[14] = b[16] = dpi >> 8; b[15] = b[17] = dpi & 255;
-      return new Blob([b], { type });
     }
-    return blob;
+    return new Blob([b], { type });
   }
+  const view = new DataView(b.buffer), parts = [b.subarray(0, 8)];
+  for (let i = 8; i + 12 <= b.length;) {
+    const len = view.getUint32(i), end = i + 12 + len, id = String.fromCharCode(...b.subarray(i + 4, i + 8));
+    if (KEEP.includes(id)) parts.push(b.subarray(i, end));
+    if (id === 'IHDR' && dpi) parts.push(physChunk(dpi));
+    i = end;
+  }
+  return new Blob(parts, { type });
+}
+function physChunk(dpi) {
   const c = new Uint8Array(21), v = new DataView(c.buffer), ppm = Math.round(dpi / 0.0254);
   v.setUint32(0, 9); c.set([0x70, 0x48, 0x59, 0x73], 4); v.setUint32(8, ppm); v.setUint32(12, ppm); c[16] = 1;
   let crc = 0xFFFFFFFF; for (let i = 4; i < 17; i++) crc = CRC[(crc ^ c[i]) & 255] ^ (crc >>> 8);
   v.setUint32(17, (crc ^ 0xFFFFFFFF) >>> 0);
-  return new Blob([b.subarray(0, 33), c, b.subarray(33)], { type });
+  return c;
 }
 async function exportPage(source, n) {
   const type = format() === 'png' ? 'image/png' : 'image/jpeg', c0 = source.canvas;
@@ -472,7 +482,7 @@ async function exportPage(source, n) {
     if (!blackIsBlack(canvas, black)) throw new Error('MASK');
     const blob = await new Promise(r => canvas.toBlob(r, type, 0.92));
     if (!blob || blob.type !== type) throw new Error('ENCODE');
-    return source.dpi ? await withDpi(blob, type, source.dpi) : blob;
+    return await finish(blob, type, source.dpi);
   } finally { free(canvas); }
 }
 function addLink(blob, filename) {
