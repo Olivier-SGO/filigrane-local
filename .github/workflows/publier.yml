@@ -22,7 +22,7 @@ jobs:
         run: node build.mjs && git diff --exit-code -- Filigrane-local.html LICENCES-TIERCES.txt
       - name: Tests (documents fictifs)
         run: |
-          pip install --break-system-packages reportlab pypdf cryptography pillow numpy
+          pip install --break-system-packages -r tests/requirements.txt
           npx playwright install --with-deps chromium firefox webkit
           npm test
       - uses: docker/setup-qemu-action@v4
