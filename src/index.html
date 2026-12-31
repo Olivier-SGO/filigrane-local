@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="%%CSP%%">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>Filigrane local</title>
+<link rel="icon" href="%%ICON%%">
+<!--
+  Filigrane-local %%VERSION%% - Licence MIT.
+  Ce fichier est autonome : il ne charge rien et n'envoie rien.
+  Bibliothèque intégrée : PDF.js %%PDFJS%% (Mozilla, Apache 2.0). Licences complètes en bas de page.
+  Fichier généré par build.mjs : modifier src/ plutôt que ce fichier.
+-->
+<style>%%CSS%%</style>
+</head>
+<body>
+<header class="top">
+  <h1>Filigrane local</h1>
+  <p>Vos documents restent sur votre appareil : rien n’est envoyé sur Internet.</p>
+</header>
+
+<noscript><p class="note alert">JavaScript est désactivé dans ce navigateur. Il est nécessaire pour utiliser cette page.</p></noscript>
+<p id="frameNote" class="note alert" hidden><strong>Vous êtes dans une fenêtre d’aperçu.</strong> Téléchargez ce fichier sur votre ordinateur, puis ouvrez-le dans votre navigateur.</p>
+<p id="canvasNote" class="note alert" hidden><strong>Ce navigateur modifie les images créées par les pages web</strong> (protection contre le pistage). Les images obtenues peuvent être altérées. Utilisez un autre navigateur, ou une fenêtre sans cette protection.</p>
+
+<main id="main" class="empty">
+  <section class="step" id="step1" aria-labelledby="t1">
+    <h2 id="t1"><span class="num">1</span> Choisir le document</h2>
+    <p id="docName" class="docname" hidden></p>
+    <button type="button" id="pick" class="btn primary">Choisir un fichier</button>
+    <input type="file" id="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" hidden>
+    <p class="hint" id="pickHint">PDF, JPEG ou PNG. Vous pouvez aussi glisser le fichier ici.</p>
+  </section>
+
+  <section class="viewer" id="viewer" aria-label="Aperçu du document" hidden>
+    <div class="bar">
+      <div class="pages" id="pagesBar">
+        <button type="button" id="prev" class="btn">Page précédente</button>
+        <span id="pageLabel" aria-live="polite"></span>
+        <button type="button" id="next" class="btn">Page suivante</button>
+      </div>
+      <div class="zoom" role="group" aria-label="Taille de l’aperçu">
+        <button type="button" id="zoomOut" class="btn sq" aria-label="Réduire l’aperçu">−</button>
+        <button type="button" id="zoomIn" class="btn sq" aria-label="Agrandir l’aperçu">+</button>
+        <button type="button" id="pan" class="btn" aria-pressed="false" hidden>Déplacer la page</button>
+      </div>
+    </div>
+    <div class="stage" id="stage" tabindex="0" aria-label="Aperçu : tracez un rectangle pour masquer une zone">
+      <div class="paper" id="paper"><canvas id="view"></canvas><div id="marks"></div><div id="draft" hidden></div></div>
+    </div>
+    <p class="hint info" id="info"></p>
+  </section>
+
+  <div class="steps" id="steps" hidden>
+    <section class="step" aria-labelledby="t2">
+      <h2 id="t2"><span class="num">2</span> Écrire le filigrane</h2>
+      <label for="text">Texte à répéter sur le document</label>
+      <input type="text" id="text" maxlength="120" autocomplete="off" spellcheck="false" placeholder="Ex. : Copie pour la mairie, mars 2027">
+      <div class="slider"><label for="size">Taille</label><output id="sizeOut"></output><input type="range" id="size" min="15" max="150" step="1" autocomplete="off"></div>
+      <div class="slider"><label for="angle">Inclinaison</label><output id="angleOut"></output><input type="range" id="angle" min="-90" max="90" step="1" autocomplete="off"></div>
+      <div class="slider"><label for="transp">Transparence</label><output id="transpOut"></output><input type="range" id="transp" min="0" max="95" step="1" autocomplete="off"></div>
+      <p class="hint" id="allPagesHint">Le même filigrane est appliqué à toutes les pages.</p>
+    </section>
+
+    <section class="step" aria-labelledby="t3">
+      <h2 id="t3"><span class="num">3</span> Masquer des informations</h2>
+      <p>Choisissez le type de masque, puis tracez un rectangle sur le document, à la souris ou au doigt.</p>
+      <div class="choices" role="radiogroup" aria-label="Type de masque">
+        <label class="choice"><input type="radio" name="mode" value="black" checked autocomplete="off"><span><b>Rectangle noir</b>Le plus sûr</span></label>
+        <label class="choice"><input type="radio" name="mode" value="blur" autocomplete="off"><span><b>Flou</b>Moins sûr</span></label>
+      </div>
+      <p class="note" id="blurNote"><strong>Pour une information confidentielle, choisissez le rectangle noir.</strong> Un texte flouté peut parfois être reconstitué.</p>
+      <div class="slider" id="strengthRow" hidden><label for="strength">Force du flou</label><output id="strengthOut"></output><input type="range" id="strength" min="1" max="10" step="1" autocomplete="off"></div>
+      <p id="zoneCount" aria-live="polite"></p>
+      <div class="row">
+        <button type="button" id="undo" class="btn">Annuler la dernière zone</button>
+        <button type="button" id="clear" class="btn">Effacer toutes les zones</button>
+      </div>
+    </section>
+
+    <section class="step" aria-labelledby="t4">
+      <h2 id="t4"><span class="num">4</span> Créer l’image</h2>
+      <div class="choices" role="radiogroup" aria-label="Format de l’image">
+        <label class="choice"><input type="radio" name="format" value="jpeg" checked autocomplete="off"><span><b>JPEG</b>Léger, pour l’e-mail</span></label>
+        <label class="choice"><input type="radio" name="format" value="png" autocomplete="off"><span><b>PNG</b>Plus net, plus lourd</span></label>
+      </div>
+      <label class="check"><input type="checkbox" id="withMark" checked autocomplete="off"> Inclure le filigrane</label>
+      <label class="check"><input type="checkbox" id="withMask" checked autocomplete="off"> Inclure les masques</label>
+      <p class="note alert" id="noMaskNote" hidden><strong>Attention :</strong> les zones choisies seront visibles sur l’image.</p>
+      <label for="name" id="nameLabel">Nom du fichier</label>
+      <div class="namebox"><input type="text" id="name" maxlength="150" autocomplete="off" spellcheck="false"><span id="ext">.jpg</span></div>
+      <button type="button" id="make" class="btn primary">Créer l’image</button>
+      <button type="button" id="makeAll" class="btn">Créer une image pour chaque page</button>
+      <div id="results" aria-live="polite"></div>
+    </section>
+
+    <section class="step" aria-labelledby="t5">
+      <h2 id="t5"><span class="num">5</span> Terminer</h2>
+      <p>Une fois l’image enregistrée, retirez le document de cette page.</p>
+      <button type="button" id="wipe" class="btn danger">Retirer le document et tout effacer</button>
+    </section>
+  </div>
+</main>
+
+<p id="message" class="note alert floating" role="alert" hidden></p>
+
+<div id="busy" class="busy" hidden><div><p id="busyText" role="status"></p><button type="button" id="stop" class="btn" hidden>Arrêter</button></div></div>
+
+<dialog id="wipeDialog" aria-labelledby="wd">
+  <h2 id="wd">Tout effacer ?</h2>
+  <p>Le document, le filigrane et les masques seront retirés de cette page. Vos fichiers déjà enregistrés ne sont pas touchés.</p>
+  <div class="row"><button type="button" id="wipeNo" class="btn">Non, revenir</button><button type="button" id="wipeYes" class="btn danger">Oui, tout effacer</button></div>
+</dialog>
+
+<dialog id="pwDialog" aria-labelledby="pd">
+  <h2 id="pd">Ce PDF est protégé</h2>
+  <p id="pwText"></p>
+  <label for="pw">Mot de passe du document</label>
+  <input type="password" id="pw" autocomplete="off">
+  <div class="row"><button type="button" id="pwNo" class="btn">Annuler</button><button type="button" id="pwYes" class="btn primary">Ouvrir</button></div>
+</dialog>
+
+<footer>
+  <details><summary>Confidentialité</summary>
+    <p>Cette page fonctionne sans connexion Internet. Elle n’utilise ni cookie, ni stockage, ni statistiques, et une règle de sécurité intégrée interdit au navigateur d’ouvrir une connexion depuis cette page.</p>
+    <p>Le document est gardé en mémoire le temps du travail, puis libéré quand vous le retirez ou fermez l’onglet. Les images que vous téléchargez restent dans votre dossier de téléchargements.</p>
+  </details>
+  <details><summary>Licences des composants intégrés</summary><pre id="licenses">%%LICENSES%%</pre></details>
+  <p>Filigrane local %%VERSION%%</p>
+</footer>
+
+<script type="application/json" id="pdf-assets">%%ASSETS%%</script>
+<script type="text/plain" id="pdf-worker">%%WORKER%%</script>
+<script>%%PDFMAIN%%</script>
+<script>%%APP%%</script>
+</body>
+</html>

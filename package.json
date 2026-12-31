@@ -1,0 +1,17 @@
+{
+  "name": "filigrane-local",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Filigrane et masquage de documents, hors ligne, en un seul fichier HTML",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "python3 tests/fixtures.py && node tests/test.mjs && node tests/tactile.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "pdfjs-dist": "6.5.438",
+    "playwright": "1.66.1"
+  }
+}

@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>filigrane-local</Name>
+  <Repository>ghcr.io/olivier-sgo/filigrane-local:latest</Repository>
+  <Registry>https://github.com/Olivier-SGO/filigrane-local/pkgs/container/filigrane-local</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/Olivier-SGO/filigrane-local/issues</Support>
+  <Project>https://github.com/Olivier-SGO/filigrane-local</Project>
+  <Overview>Ajoute un filigrane et masque des informations sur des documents PDF, JPEG ou PNG. Tout le traitement se fait dans le navigateur : aucun document n'est envoyé au serveur. Aucun dossier à configurer.</Overview>
+  <Category>Productivity: Tools:Utilities</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/Olivier-SGO/filigrane-local/main/unraid/filigrane-local.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/Olivier-SGO/filigrane-local/main/unraid/icon.png</Icon>
+  <ExtraParams>--read-only --tmpfs /tmp --cap-drop=ALL --security-opt=no-new-privileges --memory=64m</ExtraParams>
+  <Config Name="Port de la page web" Target="8080" Default="8095" Mode="tcp" Description="Port pour ouvrir la page depuis le réseau local." Type="Port" Display="always" Required="true" Mask="false">8095</Config>
+</Container>

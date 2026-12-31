@@ -1,0 +1,10 @@
+services:
+  filigrane-local:
+    image: ghcr.io/olivier-sgo/filigrane-local:latest
+    container_name: filigrane-local
+    ports: ["8095:8080"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
