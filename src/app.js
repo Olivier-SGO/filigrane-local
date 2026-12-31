@@ -13,7 +13,8 @@ let cur = 1;
 let base = null;       // page courante en pleine résolution : { canvas, dpi, reduced }
 let small = null;      // version réduite de la page, pour l'aperçu
 let zones = new Map(); // numéro de page -> [{x,y,w,h,mode}], coordonnées de 0 à 1
-let names = new Map(); // numéro de page -> nom choisi par l'utilisateur
+let names = new Map(); // numéro de page (0 : PDF complet) -> nom choisi par l'utilisateur
+let turns = new Map(); // numéro de page -> quarts de tour vers la droite
 let urls = [];
 let zoom = 1, panning = false, token = 0, stopAsked = false, raf = 0, msgTimer = 0;
 
@@ -160,6 +161,11 @@ function blackIsBlack(canvas, black) { // relecture des pixels avant tout export
 function sniff(b) {
   if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47) return 'image/png';
   if (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) return 'image/jpeg';
+  const tag = i => String.fromCharCode(...b.subarray(i, i + 4));
+  if (b.length > 32 && tag(4) === 'ftyp') {
+    const end = Math.min(b.length - 4, 96, ((b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3]) >>> 0);
+    for (let i = 8; i < end; i += 4) if (['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx'].includes(tag(i))) return 'image/heic';
+  }
   const n = Math.min(b.length - 4, 1024);
   for (let i = 0; i < n; i++) if (b[i] === 0x25 && b[i + 1] === 0x50 && b[i + 2] === 0x44 && b[i + 3] === 0x46 && b[i + 4] === 0x2D) return 'application/pdf';
   return null;
@@ -229,7 +235,28 @@ async function openPdf(bytes, name) {
     throw cancelled ? new Error('CANCEL') : e;
   } finally { URL.revokeObjectURL(url); }
 }
+function isP3(b) { // les iPhone enregistrent en Display P3 : à signaler pour garder les bonnes couleurs
+  const t = new TextDecoder('latin1').decode(b.subarray(0, 65536));
+  return /D\0?i\0?s\0?p\0?l\0?a\0?y\0? \0?P\0?3/.test(t) || t.includes('colrnclx\0\x0c');
+}
+async function decodeHeic(bytes) {
+  try { return await createImageBitmap(new Blob([bytes], { type: 'image/heic' })); } catch (e) { /* seul Safari sait le faire */ }
+  const wasm = await new EmbeddedData().fetch({ filename: 'libheif.wasm' });
+  const url = URL.createObjectURL(new Blob([$('heic-worker').textContent], { type: 'text/javascript' }));
+  const worker = new Worker(url);
+  try {
+    const r = await new Promise((res, rej) => {
+      worker.onmessage = e => e.data.error ? rej(new Error(e.data.error === 'CANVAS' ? 'CANVAS' : 'HEIC')) : res(e.data);
+      worker.onerror = () => rej(new Error('HEIC'));
+      worker.postMessage({ bytes, wasm, p3: isP3(bytes) }, [wasm.buffer]);
+    });
+    const c = makeCanvas(r.w, r.h);
+    c.getContext('2d').putImageData(new ImageData(r.data, r.w, r.h), 0, 0);
+    return c;
+  } finally { worker.terminate(); URL.revokeObjectURL(url); }
+}
 async function openImage(bytes, type, name) {
+  if (type === 'image/heic') return { kind: 'image', name, bitmap: await decodeHeic(bytes), pages: 1, reduced: false };
   const size = headerSize(bytes, type);
   if (size && (size.w > MAX_SIDE * 2 || size.h > MAX_SIDE * 2 || size.w * size.h > 260e6)) throw new Error('CANVAS');
   const bitmap = await createImageBitmap(new Blob([bytes], { type }));
@@ -238,13 +265,24 @@ async function openImage(bytes, type, name) {
 }
 function closeDoc(d) {
   if (!d) return;
-  if (d.bitmap) d.bitmap.close();
+  if (d.bitmap) { if (d.bitmap.close) d.bitmap.close(); else free(d.bitmap); }
   if (d.task) { try { d.task.destroy().catch(() => {}); } catch (e) { /* déjà fermé */ } }
   if (d.pw) { try { d.pw.destroy(); } catch (e) { /* déjà fermé */ } }
   if (d.worker) d.worker.terminate();
   d.pdf = d.task = d.pw = d.worker = d.bitmap = null;
 }
+function turned(src, q) { // rotation exacte par quarts de tour, sans perte
+  const w = src.width, h = src.height, c = q % 2 ? makeCanvas(h, w) : makeCanvas(w, h), x = c.getContext('2d');
+  x.translate(c.width / 2, c.height / 2); x.rotate(q * Math.PI / 2);
+  x.imageSmoothingEnabled = false; x.drawImage(src, -w / 2, -h / 2);
+  return c;
+}
 async function rasterise(d, n) {
+  const r = await rasteriseRaw(d, n), q = d === doc ? turns.get(n) || 0 : 0;
+  if (!q) return r;
+  try { return { ...r, canvas: turned(r.canvas, q) }; } finally { free(r.canvas); }
+}
+async function rasteriseRaw(d, n) {
   if (d.kind === 'image') {
     const c = makeCanvas(d.bitmap.width, d.bitmap.height); // fond blanc sous les transparences
     c.getContext('2d').drawImage(d.bitmap, 0, 0);
@@ -267,7 +305,8 @@ async function rasterise(d, n) {
 
 /* ---------- Chargement et navigation ---------- */
 const ERRORS = {
-  TYPE: 'Ce fichier ne peut pas être ouvert. Choisissez un PDF, une image JPEG ou une image PNG.',
+  TYPE: 'Ce fichier ne peut pas être ouvert. Choisissez un PDF ou une image JPEG, PNG ou HEIC.',
+  HEIC: 'Cette photo HEIC n’a pas pu être lue. Enregistrez-la en JPEG, puis réessayez.',
   CANVAS: 'Ce document est trop grand pour ce navigateur. Essayez sur un ordinateur, avec Chrome ou Firefox.',
   WORKER: 'Le lecteur de PDF n’a pas pu démarrer. Mettez votre navigateur à jour, puis réessayez.'
 };
@@ -296,13 +335,26 @@ async function load(file) {
     $('docName').hidden = false; $('docName').textContent = file.name;
     $('pick').textContent = 'Choisir un autre fichier'; $('pick').classList.remove('primary');
     $('pagesBar').hidden = $('makeAll').hidden = $('allPagesHint').hidden = doc.pages < 2;
-    $('make').textContent = doc.pages > 1 ? 'Créer l’image de cette page' : 'Créer l’image';
-    $('nameLabel').textContent = doc.pages > 1 ? 'Nom du fichier de cette page' : 'Nom du fichier';
+    labels();
     pageChanged();
   } catch (e) {
     if (fresh !== doc) closeDoc(fresh);
     if (t === token) say(explain(e));
   } finally { if (t === token) busy(''); $('file').value = ''; }
+}
+async function rotate() {
+  if (!doc) return;
+  const t = ++token;
+  busy('Rotation de la page…'); await nextFrame();
+  try {
+    const c = turned(base.canvas, 1);
+    if (t !== token) { free(c); return; }
+    free(base.canvas); base = { ...base, canvas: c };
+    turns.set(cur, ((turns.get(cur) || 0) + 1) % 4);
+    zones.set(cur, zonesOf(cur).map(z => ({ x: 1 - z.y - z.h, y: z.x, w: z.h, h: z.w, mode: z.mode }))); // les zones suivent
+    changed(); pageChanged();
+  } catch (e) { if (t === token) say(explain(e)); }
+  finally { if (t === token) busy(''); }
 }
 async function goTo(n) {
   if (!doc || n < 1 || n > doc.pages || n === cur) return;
@@ -319,7 +371,7 @@ async function goTo(n) {
 function pageChanged() {
   $('pageLabel').textContent = `Page ${cur} sur ${doc.pages}`;
   $('prev').disabled = cur === 1; $('next').disabled = cur === doc.pages;
-  $('name').value = nameOf(cur);
+  $('name').value = nameOf(nameKey());
   const c = base.canvas;
   $('info').textContent = `Image finale : ${nf.format(c.width)} × ${nf.format(c.height)} pixels` +
     (base.dpi ? ` (${base.dpi} ppp)` : '') + '. L’aperçu montre l’image telle qu’elle sera créée.';
@@ -430,9 +482,10 @@ function clean(s) {
   return s;
 }
 function defaultName(n) {
-  const b = clean(doc.name.replace(/\.(pdf|jpe?g|png)$/i, '')) || 'document';
-  return b + (doc.pages > 1 ? `-page-${n}` : '') + '-filigrane';
+  const b = clean(doc.name.replace(/\.(pdf|jpe?g|png|hei[cf])$/i, '')) || 'document';
+  return b + (doc.pages > 1 && n ? `-page-${n}` : '') + '-filigrane';
 }
+const nameKey = () => format() === 'pdf' ? 0 : cur;
 const nameOf = n => names.get(n) || defaultName(n);
 
 /* ---------- Export ---------- */
@@ -444,7 +497,7 @@ function changed() { // tout changement périme les images déjà créées
   if (urls.length) {
     clearResults();
     const p = document.createElement('p'); p.className = 'note';
-    p.textContent = 'Vous avez fait une modification : créez à nouveau l’image.';
+    p.textContent = 'Vous avez fait une modification : créez à nouveau le fichier.';
     $('results').append(p);
   }
   redraw();
@@ -485,6 +538,30 @@ async function exportPage(source, n) {
     return await finish(blob, type, source.dpi);
   } finally { free(canvas); }
 }
+// PDF minimal : une image JPEG par page, sans texte, sans date, sans auteur ni autre métadonnée.
+function buildPdf(pages) {
+  const parts = [], offsets = []; let size = 0, id = 0;
+  const put = p => { parts.push(p); size += p.size === undefined ? p.length : p.size; }; // texte ASCII ou Blob
+  const obj = body => { offsets.push(size); put(`${++id} 0 obj\n`); body(); put('\nendobj\n'); };
+  put('%PDF-1.4\n');
+  obj(() => put('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(() => put(`<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}] >>`));
+  for (const p of pages) {
+    // taille réelle si la résolution est connue (PDF), sinon la photo est ajustée à une feuille A4
+    const k = p.dpi ? 72 / p.dpi : Math.min(595.28 / Math.min(p.w, p.h), 841.89 / Math.max(p.w, p.h));
+    const w = (p.w * k).toFixed(2), h = (p.h * k).toFixed(2), draw = `q ${w} 0 0 ${h} 0 0 cm /I Do Q`;
+    obj(() => put(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Contents ${id + 1} 0 R /Resources << /XObject << /I ${id + 2} 0 R >> >> >>`));
+    obj(() => put(`<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`));
+    obj(() => {
+      put(`<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.blob.size} >>\nstream\n`);
+      put(p.blob); put('\nendstream');
+    });
+  }
+  const start = size;
+  put(`xref\n0 ${id + 1}\n0000000000 65535 f \n` + offsets.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join(''));
+  put(`trailer\n<< /Size ${id + 1} /Root 1 0 R >>\nstartxref\n${start}\n%%EOF\n`);
+  return new Blob(parts, { type: 'application/pdf' });
+}
 function addLink(blob, filename) {
   const url = URL.createObjectURL(blob); urls.push(url);
   const a = document.createElement('a'), s = document.createElement('small');
@@ -495,30 +572,35 @@ function addLink(blob, filename) {
   $('results').append(a);
   return a;
 }
+const EXT = { jpeg: '.jpg', png: '.png', pdf: '.pdf' };
 async function run(pages) {
   if (!doc) return;
-  const t = ++token, d = doc, used = new Set(), ext = format() === 'png' ? '.png' : '.jpg';
+  const t = ++token, d = doc, used = new Set(), pdf = format() === 'pdf' ? [] : null, ext = EXT[format()];
   clearResults(); say(''); stopAsked = false;
   let first = null;
   try {
     for (const n of pages) {
-      busy(pages.length > 1 ? `Création de l’image ${n} sur ${pages.length}…` : 'Création de l’image…', pages.length > 1);
+      busy(pages.length > 1 ? `Préparation de la page ${n} sur ${pages.length}…` : pdf ? 'Création du PDF…' : 'Création de l’image…', pages.length > 1);
       await nextFrame();
       if (stopAsked || t !== token) break;
       const src = n === cur ? base : await rasterise(d, n);
+      const dim = { w: src.canvas.width, h: src.canvas.height, dpi: src.dpi };
       let blob;
       try { blob = await exportPage(src, n); } finally { if (src !== base) free(src.canvas); }
       if (t !== token) break;
+      if (pdf) { pdf.push({ blob, ...dim }); continue; }
       let name = nameOf(n);
       if (used.has(name.toLowerCase())) name += `-page-${n}`;
       for (let i = 2, b = name; used.has(name.toLowerCase()); i++) name = `${b}-${i}`;
       used.add(name.toLowerCase());
       first = addLink(blob, name + ext) && (first || $('results').firstChild);
     }
+    if (pdf && pdf.length === pages.length && t === token) // un PDF interrompu n'est jamais proposé
+      first = addLink(buildPdf(pdf), nameOf(0) + (doc.pages > 1 && pages.length === 1 ? `-page-${cur}` : '') + ext);
   } catch (e) {
     if (t === token) say(e.message === 'MASK'
-      ? 'L’image n’a pas été créée : ce navigateur modifie les pixels et le masque noir ne peut pas être garanti. Utilisez un autre navigateur.'
-      : 'L’image n’a pas pu être créée. Fermez d’autres onglets, puis réessayez.');
+      ? 'Le fichier n’a pas été créé : ce navigateur modifie les pixels et le masque noir ne peut pas être garanti. Utilisez un autre navigateur.'
+      : 'Le fichier n’a pas pu être créé. Fermez d’autres onglets, puis réessayez.');
   } finally {
     if (t === token) { busy(''); if (first) { first.scrollIntoView({ block: 'nearest' }); first.focus({ preventScroll: true }); } }
   }
@@ -528,7 +610,7 @@ async function run(pages) {
 function dropDocument() {
   closeDoc(doc); doc = null;
   free(base && base.canvas); base = null; free(small); small = null; free($('view'));
-  zones = new Map(); names = new Map(); clearResults(); endDrag();
+  zones = new Map(); names = new Map(); turns = new Map(); clearResults(); endDrag();
   $('marks').replaceChildren(); $('name').value = ''; $('docName').textContent = '';
   $('withMask').checked = $('withMark').checked = true;
 }
@@ -549,7 +631,13 @@ function labels() {
   $('angleOut').textContent = $('angle').value + '°';
   $('transpOut').textContent = $('transp').value + ' %';
   $('strengthOut').textContent = $('strength').value + ' sur 10';
-  $('ext').textContent = format() === 'png' ? '.png' : '.jpg';
+  const f = format(), many = doc && doc.pages > 1;
+  $('ext').textContent = EXT[f];
+  $('make').textContent = f === 'pdf' ? 'Créer le PDF' : many ? 'Créer l’image de cette page' : 'Créer l’image';
+  $('makeAll').textContent = f === 'pdf' ? 'Créer un PDF de cette page seulement' : 'Créer une image pour chaque page';
+  $('nameLabel').textContent = many && f !== 'pdf' ? 'Nom du fichier de cette page' : 'Nom du fichier';
+  $('t4text').textContent = f === 'pdf' ? 'Créer le PDF' : 'Créer l’image';
+  if (doc) $('name').value = nameOf(nameKey());
 }
 for (const id of ['text', 'size', 'angle', 'transp', 'strength']) $(id).addEventListener('input', () => {
   if (id === 'text') $('withMark').checked = true;
@@ -558,8 +646,8 @@ for (const id of ['text', 'size', 'angle', 'transp', 'strength']) $(id).addEvent
 for (const id of ['withMark', 'withMask']) $(id).addEventListener('change', () => { refreshZones(); changed(); });
 document.querySelectorAll('input[name=mode]').forEach(i => i.addEventListener('change', refreshZones));
 document.querySelectorAll('input[name=format]').forEach(i => i.addEventListener('change', () => { labels(); changed(); }));
-$('name').addEventListener('input', () => { const v = clean($('name').value); if (v) names.set(cur, v); else names.delete(cur); if (urls.length) changed(); });
-$('name').addEventListener('blur', () => { if (doc) $('name').value = nameOf(cur); });
+$('name').addEventListener('input', () => { const v = clean($('name').value); if (v) names.set(nameKey(), v); else names.delete(nameKey()); if (urls.length) changed(); });
+$('name').addEventListener('blur', () => { if (doc) $('name').value = nameOf(nameKey()); });
 $('pick').addEventListener('click', () => $('file').click());
 $('file').addEventListener('change', e => load(e.target.files[0]));
 $('prev').addEventListener('click', () => goTo(cur - 1));
@@ -569,8 +657,10 @@ $('zoomOut').addEventListener('click', () => setZoom(zoom - (zoom <= 2 ? 0.5 : 1
 $('pan').addEventListener('click', () => setPan(!panning));
 $('undo').addEventListener('click', () => { zones.set(cur, zonesOf(cur).slice(0, -1)); refreshZones(); changed(); });
 $('clear').addEventListener('click', () => { zones.delete(cur); refreshZones(); changed(); });
-$('make').addEventListener('click', () => run([cur]));
-$('makeAll').addEventListener('click', () => run(Array.from({ length: doc.pages }, (_, i) => i + 1)));
+const all = () => Array.from({ length: doc.pages }, (_, i) => i + 1);
+$('make').addEventListener('click', () => run(format() === 'pdf' ? all() : [cur]));
+$('makeAll').addEventListener('click', () => run(format() === 'pdf' ? [cur] : all()));
+$('turn').addEventListener('click', rotate);
 $('stop').addEventListener('click', () => { stopAsked = true; $('busyText').textContent = 'Arrêt…'; });
 $('wipe').addEventListener('click', () => $('wipeDialog').showModal());
 $('wipeNo').addEventListener('click', () => $('wipeDialog').close());

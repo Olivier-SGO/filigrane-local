@@ -13,7 +13,7 @@
 <!--
   Filigrane-local %%VERSION%% - Licence MIT.
   Ce fichier est autonome : il ne charge rien et n'envoie rien.
-  Bibliothèque intégrée : PDF.js %%PDFJS%% (Mozilla, Apache 2.0). Licences complètes en bas de page.
+  Bibliothèques intégrées : PDF.js %%PDFJS%% (Mozilla, Apache 2.0), libheif %%LIBHEIF%% (LGPL 3). Licences complètes en bas de page.
   Fichier généré par build.mjs : modifier src/ plutôt que ce fichier.
 -->
 <style>%%CSS%%</style>
@@ -33,18 +33,19 @@
     <h2 id="t1"><span class="num">1</span> Choisir le document</h2>
     <p id="docName" class="docname" hidden></p>
     <button type="button" id="pick" class="btn primary">Choisir un fichier</button>
-    <input type="file" id="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" hidden>
-    <p class="hint" id="pickHint">PDF, JPEG ou PNG. Vous pouvez aussi glisser le fichier ici.</p>
+    <input type="file" id="file" accept=".pdf,.jpg,.jpeg,.png,.heic,.heif,application/pdf,image/jpeg,image/png,image/heic,image/heif" hidden>
+    <p class="hint" id="pickHint">PDF, JPEG, PNG ou photo d’iPhone (HEIC). Vous pouvez aussi glisser le fichier ici.</p>
   </section>
 
   <section class="viewer" id="viewer" aria-label="Aperçu du document" hidden>
     <div class="bar">
       <div class="pages" id="pagesBar">
-        <button type="button" id="prev" class="btn">Page précédente</button>
+        <button type="button" id="prev" class="btn" aria-label="Page précédente"><span class="w">Page </span>précédente</button>
         <span id="pageLabel" aria-live="polite"></span>
-        <button type="button" id="next" class="btn">Page suivante</button>
+        <button type="button" id="next" class="btn" aria-label="Page suivante"><span class="w">Page </span>suivante</button>
       </div>
-      <div class="zoom" role="group" aria-label="Taille de l’aperçu">
+      <div class="zoom" role="group" aria-label="Affichage">
+        <button type="button" id="turn" class="btn" aria-label="Tourner la page">Tourner<span class="w"> la page</span></button>
         <button type="button" id="zoomOut" class="btn sq" aria-label="Réduire l’aperçu">−</button>
         <button type="button" id="zoomIn" class="btn sq" aria-label="Agrandir l’aperçu">+</button>
         <button type="button" id="pan" class="btn" aria-pressed="false" hidden>Déplacer la page</button>
@@ -84,14 +85,15 @@
     </section>
 
     <section class="step" aria-labelledby="t4">
-      <h2 id="t4"><span class="num">4</span> Créer l’image</h2>
-      <div class="choices" role="radiogroup" aria-label="Format de l’image">
+      <h2 id="t4"><span class="num">4</span> <span id="t4text">Créer l’image</span></h2>
+      <div class="choices" role="radiogroup" aria-label="Format du fichier">
         <label class="choice"><input type="radio" name="format" value="jpeg" checked autocomplete="off"><span><b>JPEG</b>Léger, pour l’e-mail</span></label>
         <label class="choice"><input type="radio" name="format" value="png" autocomplete="off"><span><b>PNG</b>Plus net, plus lourd</span></label>
+        <label class="choice wide"><input type="radio" name="format" value="pdf" autocomplete="off"><span><b>PDF</b>Un seul fichier, toutes les pages</span></label>
       </div>
       <label class="check"><input type="checkbox" id="withMark" checked autocomplete="off"> Inclure le filigrane</label>
       <label class="check"><input type="checkbox" id="withMask" checked autocomplete="off"> Inclure les masques</label>
-      <p class="note alert" id="noMaskNote" hidden><strong>Attention :</strong> les zones choisies seront visibles sur l’image.</p>
+      <p class="note alert" id="noMaskNote" hidden><strong>Attention :</strong> les zones choisies seront visibles dans le fichier.</p>
       <label for="name" id="nameLabel">Nom du fichier</label>
       <div class="namebox"><input type="text" id="name" maxlength="150" autocomplete="off" spellcheck="false"><span id="ext">.jpg</span></div>
       <button type="button" id="make" class="btn primary">Créer l’image</button>
@@ -101,7 +103,7 @@
 
     <section class="step" aria-labelledby="t5">
       <h2 id="t5"><span class="num">5</span> Terminer</h2>
-      <p>Une fois l’image enregistrée, retirez le document de cette page.</p>
+      <p>Une fois le fichier enregistré, retirez le document de cette page.</p>
       <button type="button" id="wipe" class="btn danger">Retirer le document et tout effacer</button>
     </section>
   </div>
@@ -128,7 +130,7 @@
 <footer>
   <details><summary>Confidentialité</summary>
     <p>Cette page fonctionne sans connexion Internet. Elle n’utilise ni cookie, ni stockage, ni statistiques, et une règle de sécurité intégrée interdit au navigateur d’ouvrir une connexion depuis cette page.</p>
-    <p>Le document est gardé en mémoire le temps du travail, puis libéré quand vous le retirez ou fermez l’onglet. Les images que vous téléchargez restent dans votre dossier de téléchargements.</p>
+    <p>Le document est gardé en mémoire le temps du travail, puis libéré quand vous le retirez ou fermez l’onglet. Les fichiers que vous téléchargez restent dans votre dossier de téléchargements.</p>
   </details>
   <details><summary>Licences des composants intégrés</summary><pre id="licenses">%%LICENSES%%</pre></details>
   <p>Filigrane local %%VERSION%%</p>
@@ -136,6 +138,7 @@
 
 <script type="application/json" id="pdf-assets">%%ASSETS%%</script>
 <script type="text/plain" id="pdf-worker">%%WORKER%%</script>
+<script type="text/plain" id="heic-worker">%%HEIC%%</script>
 <script>%%PDFMAIN%%</script>
 <script>%%APP%%</script>
 </body>

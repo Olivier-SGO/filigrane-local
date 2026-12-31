@@ -56,5 +56,11 @@ im.save(f('photo.jpg'), quality=93, dpi=(72, 72), comment=b'COMMENTAIRE-FICTIF')
 ex = Image.Exif(); ex[274] = 6; ex[315] = 'AUTEUR-FICTIF'; ex.get_ifd(0x8825)[1] = 'N'; ex.get_ifd(0x8825)[2] = (48.0, 51.0, 0.0); im.save(f('photo-tournee.jpg'), quality=93, exif=ex)
 im = Image.new('RGBA', (1501, 997), (0, 0, 0, 0)); d = ImageDraw.Draw(im); d.text((100, 100), 'CARTE FICTIVE', fill=(20, 20, 120, 255), font=font); d.text((100, 500), SECRET, fill=(0, 0, 0, 255), font=font)
 pi = PngImagePlugin.PngInfo(); pi.add_text('Auteur', 'AUTEUR-FICTIF'); im.save(f('carte.png'), pnginfo=pi)
+# 5. Photos d'iPhone fictives : HEIC sRGB, puis Display P3 avec orientation
+import pillow_heif
+pillow_heif.register_heif_opener()
+h = Image.new('RGB', (1600, 1200), (235, 232, 220)); d = ImageDraw.Draw(h); d.rectangle((0, 0, 399, 299), fill=(200, 30, 30)); d.text((300, 600), SECRET, fill=0, font=font)
+h.save(f('IMG_0001.HEIC'), quality=95, exif=ex.tobytes())
+h.save(f('IMG_0002.HEIC'), quality=95, color_primaries=12, transfer_characteristics=13, matrix_coefficients=6, full_range_flag=1)
 open(f('faux.pdf'), 'w').write('ceci est un texte'); open(f('abime.pdf'), 'wb').write(b'%PDF-1.7\n' + os.urandom(3000))
 print(sorted(os.listdir(D)))

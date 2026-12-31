@@ -58,6 +58,20 @@ for (const name of ['chromium', 'firefox', 'webkit']) {
   ok((await save(0, 'p1.jpg')) === 'Mon nom choisi.jpg', 'nom personnalisé et nettoyé');
   let r = py('pdf', out); ok(r.ok, 'contrôle des pixels et du contenu\n' + r.out.replace(/^/gm, '          '));
 
+  // Rotation et PDF aplati
+  await page.check('input[value=png]'); await page.uncheck('#withMark'); await make(); await save(0, 'droit.png');
+  await page.click('#turn'); await page.waitForTimeout(80); await idle();
+  ok(/3.50[78] × 2.480/.test(await info()), 'page tournée'); ok((await page.textContent('#zoneCount')).startsWith('2 zones'), 'zones conservées après rotation');
+  await make(); await save(0, 'tourne.png');
+  await page.click('#next'); await page.waitForTimeout(80); await idle(); await page.click('#prev'); await page.waitForTimeout(80); await idle();
+  ok(/3.50[78] × 2.480/.test(await info()), 'rotation conservée en changeant de page');
+  await page.check('#withMark'); await page.check('input[value=pdf]');
+  ok((await page.inputValue('#name')) === 'Contrat été-filigrane', 'nom du PDF : ' + await page.inputValue('#name'));
+  await make('#makeAll'); ok((await save(0, 'une.pdf')) === 'Contrat été-filigrane-page-1.pdf', 'PDF de la page seule');
+  await make(); ok(await page.locator('#results a').count() === 1, 'un seul fichier PDF'); await save(0, 'tout.pdf');
+  r = py('pdfout', out); ok(r.ok, 'contrôle du PDF et de la rotation\n' + r.out.replace(/^/gm, '          '));
+  await page.check('input[value=png]');
+
   // Images
   await page.check('input[value=png]');
   await load('photo.jpg'); ok(/4.000 × 3.000/.test(await info()), 'JPEG : ' + await info());
@@ -65,6 +79,10 @@ for (const name of ['chromium', 'firefox', 'webkit']) {
   await page.check('input[value=jpeg]'); await make(); await save(0, 'photo.jpg');
   await load('photo-tournee.jpg'); ok(/3.000 × 4.000/.test(await info()), 'JPEG tourné (EXIF) redressé'); await make(); await save(0, 'tournee.jpg');
   await page.check('input[value=png]'); await load('carte.png'); ok(/1.501 × 997/.test(await info()), 'PNG : taille conservée'); await make(); await save(0, 'carte.png');
+  for (const n of [1, 2]) { await load(`IMG_000${n}.HEIC`); ok(!(await msg()), `photo HEIC ${n} ouverte : ` + await info()); await make(); await save(0, `heic-${n}.png`); }
+  await page.check('input[value=pdf]'); await make(); await save(0, 'photo.pdf'); await page.check('input[value=png]');
+  r = py('heic', out); ok(r.ok, 'contrôle des photos HEIC\n' + r.out.replace(/^/gm, '          '));
+  await load('carte.png');
   // Flou : intensités
   await page.check('input[value=blur]'); await draw(0.03, 0.45, 0.95, 0.65);
   for (const v of [1, 10]) { await set('#strength', v); await make(); await save(0, `flou-${v}.png`); }

@@ -53,6 +53,30 @@ elif mode == 'img':
     c = Image.open(d + '/carte.png'); ok(c.size == (1501, 997), 'PNG taille'); ok(a('carte.png')[0, 0].min() == 255, 'transparence remplacée par du blanc')
     n = z(a('carte.png'), .05, .48, .9, .62).std(); f1, f10 = (z(a(f'flou-{v}.png'), .05, .48, .9, .62).std() for v in (1, 10)); ok(n > f1 > f10, f'contraste net {n:.0f}, flou 1 {f1:.0f}, flou 10 {f10:.0f}')
     ok(all(propre(n) for n in ('photo.png', 'photo.jpg', 'tournee.jpg', 'carte.png')), 'aucune métadonnée d’origine')
+elif mode == 'pdfout':
+    from pypdf import PdfReader
+    import io, subprocess, tempfile, shutil
+    dr, to = a('droit.png'), a('tourne.png'); ok(z(dr, .085, .335, .745, .375).max() == 0, 'zone noire avant rotation')
+    m = np.rot90(to, 1); noir = lambda x: x.max(axis=2) == 0
+    ok(m.shape == dr.shape and z(m, .085, .335, .745, .375).max() == 0, 'la zone noire a suivi la rotation')
+    # hors du flou (recalculé sur la page tournée), les pixels sont identiques
+    h = dr.shape[0]; ok((m[int(h*.2):] == dr[int(h*.2):]).all(), 'rotation sans perte')
+    for n, nb in (('tout.pdf', 3), ('une.pdf', 1)):
+        b = open(os.path.join(d, n), 'rb').read(); r = PdfReader(io.BytesIO(b), strict=True)
+        ok(len(r.pages) == nb, f'{n} : {nb} page(s)')
+        ok(not r.metadata and not r.attachments and '/ID' not in r.trailer and not any('/Annots' in p for p in r.pages) and not any(p.extract_text().strip() for p in r.pages), 'ni texte, ni métadonnée, ni lien, ni pièce jointe')
+        ok(sorted(r.trailer['/Root'].keys()) == ['/Pages', '/Type'] and not any(s in b for s in LONGS), 'contenu réduit aux images')
+        if shutil.which('qpdf'): q = subprocess.run(['qpdf', '--check', os.path.join(d, n)], capture_output=True, text=True); ok(q.returncode == 0, 'qpdf : structure valide')
+    r = PdfReader(os.path.join(d, 'tout.pdf')); t = [[round(float(v)) for v in p.mediabox[2:]] for p in r.pages]
+    ok(t == [[842, 595], [842, 595], [595, 842]], f'pages en taille réelle : {t}')
+    im = [np.asarray(p.images[0].image.convert('RGB')).astype(int) for p in r.pages]
+    ok(z(np.rot90(im[0], 1), .09, .34, .74, .37).max() <= 2 and z(im[1], .06, .47, .59, .54).max() <= 2, 'zones noires dans le PDF'); ok(z(im[2], .085, .335, .745, .375).max() > 100, 'page 3 non masquée')
+elif mode == 'heic':
+    import pillow_heif; pillow_heif.register_heif_opener(); F = os.path.join(d, '../../fixtures')
+    o = np.asarray(Image.open(F + '/IMG_0001.HEIC').convert('RGB')).astype(int); p = a('heic-1.png')
+    ok(p.shape == o.shape and np.abs(p - o).mean() < 2, f'même image que le décodeur de référence {p.shape[1]}x{p.shape[0]}, écart moyen {np.abs(p - o).mean() if p.shape == o.shape else "-"}')
+    c = a('heic-2.png')[100, 100]; ok(c[0] >= 208, f'couleurs Display P3 converties : {c}')
+    ok(propre('heic-1.png'), 'EXIF et GPS supprimés'); b = open(d + '/photo.pdf', 'rb').read(); ok(b.startswith(b'%PDF') and not any(s in b for s in LONGS), 'photo en PDF')
 else:
     i = np.asarray(Image.open(d).convert('RGB')).astype(int); h, w = i.shape[:2]; g, r = i[h//2, w//4], i[h//2, 3*w//4]
     if mode == 'deux': ok(g[0] > 150 and g[2] < 80 and r[2] > 150 and r[0] < 80, f'{g} {r}')

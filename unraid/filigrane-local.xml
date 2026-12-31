@@ -8,7 +8,7 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/Olivier-SGO/filigrane-local/issues</Support>
   <Project>https://github.com/Olivier-SGO/filigrane-local</Project>
-  <Overview>Ajoute un filigrane et masque des informations sur des documents PDF, JPEG ou PNG. Tout le traitement se fait dans le navigateur : aucun document n'est envoyé au serveur. Aucun dossier à configurer.</Overview>
+  <Overview>Ajoute un filigrane et masque des informations sur des documents PDF, JPEG, PNG ou HEIC. Tout le traitement se fait dans le navigateur : aucun document n'est envoyé au serveur. Aucun dossier à configurer.</Overview>
   <Category>Productivity: Tools:Utilities</Category>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/Olivier-SGO/filigrane-local/main/unraid/filigrane-local.xml</TemplateURL>
