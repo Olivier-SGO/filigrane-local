@@ -25,7 +25,7 @@ Le conteneur distribue seulement la page : aucun dossier à monter, aucun envoi 
 
 ## Publication
 
-À chaque envoi sur `main`, GitHub Actions vérifie que le HTML correspond aux sources, lance les tests, puis publie l'image (amd64 et arm64) sur GHCR. Docker Hub s'ajoute si les secrets `DOCKERHUB_USERNAME` et `DOCKERHUB_TOKEN` existent. Après la première publication, rendez le paquet GHCR public dans ses réglages.
+À chaque envoi sur `main`, GitHub Actions vérifie que le HTML correspond aux sources, lance les tests, puis publie l'image (amd64 et arm64) sur GHCR. Docker Hub (`olivier12/filigrane-local`) s'ajoute dès que le secret `DOCKERHUB_TOKEN` existe.
 
 ## Développement
 
