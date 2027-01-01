@@ -2,7 +2,7 @@
 
 Ajoute un filigrane et masque des informations sur un PDF, un JPEG, un PNG ou une photo d'iPhone (HEIC). Le résultat est un JPEG, un PNG ou un PDF composé uniquement d'images. Tout se passe dans le navigateur, même sans Internet : aucun document n'est envoyé.
 
-Utilisable en ligne : <https://olivier-sgo.github.io/filigrane-local/>. La page se charge depuis Internet, mais vos documents ne quittent pas votre appareil.
+Utilisable en ligne : <https://filigrane.rames.be/> (secours : <https://olivier-sgo.github.io/filigrane-local/>). La page se charge depuis Internet, mais vos documents ne quittent pas votre appareil.
 
 ## Notice
 
